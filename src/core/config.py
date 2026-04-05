@@ -31,14 +31,6 @@ class ConfigLoader:
             raise ConfigError("Arquivo de configuracao esta vazio.")
 
     @property
-    def spark_config(self) -> Dict[str, str]:
-        """Retorna a configuracao do Spark."""
-        spark = self._config.get("spark")
-        if not spark:
-            raise ConfigError("Secao 'spark' nao encontrada na configuracao.")
-        return spark
-
-    @property
     def catalogo(self) -> Dict[str, Dict[str, Any]]:
         """Retorna o catalogo de dados."""
         catalogo = self._config.get("catalogo")

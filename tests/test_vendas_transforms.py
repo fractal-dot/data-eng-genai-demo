@@ -1,22 +1,13 @@
 """Testes unitarios para as transformacoes de vendas."""
 
+import pandas as pd
 import pytest
-from pyspark.sql import SparkSession
 
 from src.transforms.vendas_transforms import VendasTransforms
 
 
 @pytest.fixture(scope="module")
-def spark():
-    """Cria uma SparkSession para os testes."""
-    session = SparkSession.builder.appName("TestVendasTransforms").master("local[*]").getOrCreate()
-    session.sparkContext.setLogLevel("WARN")
-    yield session
-    session.stop()
-
-
-@pytest.fixture(scope="module")
-def pedidos_df(spark):
+def pedidos_df():
     """Cria um DataFrame sintetico de pedidos."""
     dados = [
         ("ped-001", "NOTEBOOK", 1500.0, 2, "2026-01-01T10:00:00", "SP", 1),
@@ -35,11 +26,11 @@ def pedidos_df(spark):
         ("ped-014", "LIQUIDIFICADOR", 300.0, 10, "2026-01-14T23:00:00", "MS", 12),
     ]
     colunas = ["ID_PEDIDO", "PRODUTO", "VALOR_UNITARIO", "QUANTIDADE", "DATA_CRIACAO", "UF", "ID_CLIENTE"]
-    return spark.createDataFrame(dados, colunas)
+    return pd.DataFrame(dados, columns=colunas)
 
 
 @pytest.fixture(scope="module")
-def clientes_df(spark):
+def clientes_df():
     """Cria um DataFrame sintetico de clientes."""
     dados = [
         (1, "Ana Silva", "1990-01-01", "111.222.333-44", "ana@email.com"),
@@ -49,7 +40,7 @@ def clientes_df(spark):
         (5, "Elena Martins", "1995-11-30", "555.666.777-88", "elena@email.com"),
     ]
     colunas = ["id", "nome", "data_nasc", "cpf", "email"]
-    return spark.createDataFrame(dados, colunas)
+    return pd.DataFrame(dados, columns=colunas)
 
 
 class TestCalcularValorTotal:
@@ -60,14 +51,14 @@ class TestCalcularValorTotal:
         assert "VALOR_TOTAL" in resultado.columns
 
         # Primeiro pedido: 1500 * 2 = 3000
-        primeiro = resultado.filter(resultado["ID_PEDIDO"] == "ped-001").collect()[0]
+        primeiro = resultado[resultado["ID_PEDIDO"] == "ped-001"].iloc[0]
         assert primeiro["VALOR_TOTAL"] == 3000.0
 
     def test_valor_total_multiplicacao(self, pedidos_df):
         resultado = VendasTransforms.calcular_valor_total(pedidos_df)
 
         # ped-005: 300 * 5 = 1500
-        registro = resultado.filter(resultado["ID_PEDIDO"] == "ped-005").collect()[0]
+        registro = resultado[resultado["ID_PEDIDO"] == "ped-005"].iloc[0]
         assert registro["VALOR_TOTAL"] == 1500.0
 
 
@@ -79,7 +70,7 @@ class TestAgregarPorCliente:
         resultado = VendasTransforms.agregar_por_cliente(pedidos_com_total)
 
         # Cliente 1: (1500*2) + (2000*1) = 5000
-        cliente_1 = resultado.filter(resultado["ID_CLIENTE"] == 1).collect()[0]
+        cliente_1 = resultado[resultado["ID_CLIENTE"] == 1].iloc[0]
         assert cliente_1["TOTAL_COMPRAS"] == 5000.0
         assert cliente_1["QTD_PEDIDOS"] == 2
 
@@ -88,7 +79,7 @@ class TestAgregarPorCliente:
         resultado = VendasTransforms.agregar_por_cliente(pedidos_com_total)
 
         # Cliente 3: 2500*1 = 2500
-        cliente_3 = resultado.filter(resultado["ID_CLIENTE"] == 3).collect()[0]
+        cliente_3 = resultado[resultado["ID_CLIENTE"] == 3].iloc[0]
         assert cliente_3["TOTAL_COMPRAS"] == 2500.0
         assert cliente_3["QTD_PEDIDOS"] == 1
 
@@ -101,14 +92,14 @@ class TestRankearTopN:
         agregado = VendasTransforms.agregar_por_cliente(pedidos_com_total)
         resultado = VendasTransforms.rankear_top_n(agregado, n=3)
 
-        assert resultado.count() == 3
+        assert len(resultado) == 3
 
     def test_ranking_ordenado_decrescente(self, pedidos_df):
         pedidos_com_total = VendasTransforms.calcular_valor_total(pedidos_df)
         agregado = VendasTransforms.agregar_por_cliente(pedidos_com_total)
         resultado = VendasTransforms.rankear_top_n(agregado, n=5)
 
-        valores = [row["TOTAL_COMPRAS"] for row in resultado.collect()]
+        valores = resultado["TOTAL_COMPRAS"].tolist()
         assert valores == sorted(valores, reverse=True)
 
     def test_ranking_coluna_presente(self, pedidos_df):
@@ -117,7 +108,7 @@ class TestRankearTopN:
         resultado = VendasTransforms.rankear_top_n(agregado, n=3)
 
         assert "RANKING" in resultado.columns
-        rankings = [row["RANKING"] for row in resultado.collect()]
+        rankings = resultado["RANKING"].tolist()
         assert rankings == [1, 2, 3]
 
 
@@ -140,6 +131,6 @@ class TestEnriquecerComClientes:
         resultado = VendasTransforms.enriquecer_com_clientes(ranking, clientes_df)
 
         # Cliente 1 deve ter nome "Ana Silva"
-        cliente_1 = resultado.filter(resultado["ID_CLIENTE"] == 1).collect()[0]
+        cliente_1 = resultado[resultado["ID_CLIENTE"] == 1].iloc[0]
         assert cliente_1["NOME_CLIENTE"] == "Ana Silva"
         assert cliente_1["EMAIL"] == "ana@email.com"

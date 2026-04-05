@@ -1,51 +1,47 @@
 """Modulo com logica pura de transformacao para o ranking de clientes."""
 
-from pyspark.sql import DataFrame
-from pyspark.sql import functions as F
-from pyspark.sql.window import Window
+import pandas as pd
 
 
 class VendasTransforms:
     """Transformacoes puras sobre DataFrames de vendas/pedidos."""
 
     @staticmethod
-    def calcular_valor_total(pedidos_df: DataFrame) -> DataFrame:
+    def calcular_valor_total(pedidos_df: pd.DataFrame) -> pd.DataFrame:
         """Adiciona a coluna VALOR_TOTAL = VALOR_UNITARIO * QUANTIDADE."""
-        return pedidos_df.withColumn(
-            "VALOR_TOTAL",
-            F.col("VALOR_UNITARIO").cast("double") * F.col("QUANTIDADE").cast("int"),
-        )
+        df = pedidos_df.copy()
+        df["VALOR_TOTAL"] = df["VALOR_UNITARIO"].astype(float) * df["QUANTIDADE"].astype(int)
+        return df
 
     @staticmethod
-    def agregar_por_cliente(pedidos_df: DataFrame) -> DataFrame:
+    def agregar_por_cliente(pedidos_df: pd.DataFrame) -> pd.DataFrame:
         """Agrupa por ID_CLIENTE e soma o VALOR_TOTAL."""
-        return pedidos_df.groupBy("ID_CLIENTE").agg(
-            F.sum("VALOR_TOTAL").alias("TOTAL_COMPRAS"),
-            F.count("ID_PEDIDO").alias("QTD_PEDIDOS"),
+        agregado = (
+            pedidos_df.groupby("ID_CLIENTE")
+            .agg(
+                TOTAL_COMPRAS=("VALOR_TOTAL", "sum"),
+                QTD_PEDIDOS=("ID_PEDIDO", "count"),
+            )
+            .reset_index()
         )
+        return agregado
 
     @staticmethod
-    def rankear_top_n(agregado_df: DataFrame, n: int = 10) -> DataFrame:
+    def rankear_top_n(agregado_df: pd.DataFrame, n: int = 10) -> pd.DataFrame:
         """Ordena por TOTAL_COMPRAS decrescente e retorna os top N clientes."""
-        window = Window.orderBy(F.col("TOTAL_COMPRAS").desc())
-        return (
-            agregado_df.withColumn("RANKING", F.row_number().over(window))
-            .filter(F.col("RANKING") <= n)
-            .orderBy("RANKING")
-        )
+        df = agregado_df.sort_values("TOTAL_COMPRAS", ascending=False).head(n).copy()
+        df["RANKING"] = range(1, len(df) + 1)
+        return df.reset_index(drop=True)
 
     @staticmethod
-    def enriquecer_com_clientes(ranking_df: DataFrame, clientes_df: DataFrame) -> DataFrame:
+    def enriquecer_com_clientes(ranking_df: pd.DataFrame, clientes_df: pd.DataFrame) -> pd.DataFrame:
         """Faz join do ranking com dados de clientes para enriquecer o resultado."""
-        return ranking_df.join(
-            clientes_df,
-            ranking_df["ID_CLIENTE"] == clientes_df["id"],
-            "left",
-        ).select(
-            ranking_df["RANKING"],
-            ranking_df["ID_CLIENTE"],
-            clientes_df["nome"].alias("NOME_CLIENTE"),
-            clientes_df["email"].alias("EMAIL"),
-            ranking_df["TOTAL_COMPRAS"],
-            ranking_df["QTD_PEDIDOS"],
+        resultado = ranking_df.merge(
+            clientes_df[["id", "nome", "email"]],
+            left_on="ID_CLIENTE",
+            right_on="id",
+            how="left",
         )
+        resultado = resultado.rename(columns={"nome": "NOME_CLIENTE", "email": "EMAIL"})
+        resultado = resultado[["RANKING", "ID_CLIENTE", "NOME_CLIENTE", "EMAIL", "TOTAL_COMPRAS", "QTD_PEDIDOS"]]
+        return resultado
