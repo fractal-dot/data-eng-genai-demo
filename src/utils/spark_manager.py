@@ -1,7 +1,7 @@
 """Modulo responsavel pela criacao e gerenciamento da SparkSession."""
 
 import logging
-from typing import Dict
+from typing import Dict, Optional
 
 from pyspark.sql import SparkSession
 
@@ -10,9 +10,9 @@ class SparkManager:
     """Factory para criar e gerenciar a SparkSession."""
 
     def __init__(self, spark_config: Dict[str, str]) -> None:
-        self._app_name = spark_config.get("app_name", "SparkApp")
-        self._master = spark_config.get("master", "local[*]")
-        self._session: SparkSession = None
+        self._app_name: str = spark_config.get("app_name", "SparkApp")
+        self._master: str = spark_config.get("master", "local[*]")
+        self._session: Optional[SparkSession] = None
         self._logger = logging.getLogger("top10_pipeline.SparkManager")
 
     def get_or_create(self) -> SparkSession:

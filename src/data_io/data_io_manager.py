@@ -1,6 +1,7 @@
 """Modulo responsavel pela leitura e escrita de dados via catalogo."""
 
 import logging
+import os
 from typing import Any, Dict
 
 from pyspark.sql import DataFrame, SparkSession
@@ -19,8 +20,6 @@ class DataIOManager:
 
     def _resolver_caminho(self, caminho_relativo: str) -> str:
         """Resolve o caminho fisico a partir do caminho relativo no catalogo."""
-        import os
-
         return os.path.join(self._base_path, caminho_relativo)
 
     def ler(self, dataset_id: str) -> DataFrame:
