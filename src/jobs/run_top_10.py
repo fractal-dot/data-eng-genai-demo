@@ -41,7 +41,7 @@ class RunTop10Job:
 
         # 6. Exibir resultado
         self._logger.info("Resultado final - Top %d Clientes:", self._top_n)
-        resultado_df.show(truncate=False)
+        print(resultado_df.to_string(index=False))
 
         # 7. Salvar resultado
         self._logger.info("Etapa 6: Salvando resultado.")

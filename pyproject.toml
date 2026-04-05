@@ -5,10 +5,11 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "top10-clientes-pipeline"
 version = "0.1.0"
-description = "Pipeline PySpark para identificar os Top 10 Clientes por volume de compras"
+description = "Pipeline Pandas para identificar os Top 10 Clientes por volume de compras"
 requires-python = ">=3.9"
 dependencies = [
-    "pyspark>=3.5.0",
+    "pandas>=2.0.0",
+    "pyarrow>=14.0.0",
     "pyyaml>=6.0",
 ]
 
